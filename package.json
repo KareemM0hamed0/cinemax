@@ -1,0 +1,1 @@
+{"author":"Kareem Mohamed Fawzy","description":"CINEMAX – Arabic RTL/English movies & TV platform with accounts, roles and admin","engines":{"node":">=18"},"license":"MIT","main":"server.js","name":"cinemax","private":true,"scripts":{"start":"node server.js","test":"node test.js"},"type":"commonjs","version":"1.0.0"}

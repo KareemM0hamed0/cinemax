@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CINEMAX – سينماكس</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,'Segoe UI',Tahoma,sans-serif;background:#0b0b12;color:#f2f2f7}
+header{position:sticky;top:0;z-index:20;background:rgba(11,11,18,.92);backdrop-filter:blur(8px);display:flex;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid #23233a;flex-wrap:wrap}
+.logo{font-weight:900;font-size:24px;letter-spacing:1px}.logo span{color:#e50914}
+nav{display:flex;gap:6px;flex-wrap:wrap}button{cursor:pointer;border:1px solid #33334d;background:#17172a;color:#fff;border-radius:10px;padding:8px 14px;font:inherit}
+button:hover{background:#22223d}.primary{background:#e50914;border-color:#e50914;font-weight:700}.ghost{background:transparent}
+input,select,textarea{background:#141424;border:1px solid #33334d;color:#fff;border-radius:10px;padding:9px 12px;font:inherit;width:100%}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.hero{border-radius:18px;padding:36px 24px;margin-bottom:22px;background:linear-gradient(120deg,#1a0533,#4a0010 60%,#0b0b12)}
+.hero h1{margin:0 0 8px;font-size:clamp(26px,5vw,44px)}.hero p{color:#cfcfe0;max-width:640px}
+.row h2{margin:22px 0 10px}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.card{background:#151527;border:1px solid #262640;border-radius:14px;overflow:hidden;cursor:pointer;transition:transform .15s}
+.card:hover{transform:translateY(-3px)}
+.poster{aspect-ratio:2/3;display:flex;align-items:flex-end;padding:12px;font-weight:800;font-size:18px;text-shadow:0 2px 8px #000;position:relative}
+.badge{position:absolute;top:8px;inset-inline-start:8px;background:#e50914;color:#fff;font-size:11px;padding:3px 8px;border-radius:20px}
+.badge.sample{background:#b8860b}.badge.draft{background:#555}
+.meta{padding:10px 12px;color:#b9b9cc;font-size:13px}.meta b{color:#fff;display:block;font-size:15px}
+.filters{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr;gap:8px;margin:14px 0}
+@media(max-width:700px){.filters{grid-template-columns:1fr 1fr}}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:flex-start;justify-content:center;z-index:50;overflow:auto;padding:18px}
+.modal.open{display:flex}.sheet{background:#141424;border:1px solid #2c2c4a;border-radius:18px;max-width:760px;width:100%;padding:22px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:600px){.grid2{grid-template-columns:1fr}}
+label{font-size:13px;color:#b9b9cc;display:block;margin:8px 0 4px}
+.ep{display:flex;justify-content:space-between;gap:8px;align-items:center;background:#1a1a30;border-radius:10px;padding:10px 12px;margin:6px 0}
+table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #262640;text-align:start;font-size:14px}
+.toast{position:fixed;bottom:18px;inset-inline-start:50%;transform:translateX(50%);background:#1e1e38;border:1px solid #3a3a5e;padding:12px 20px;border-radius:12px;display:none;z-index:99}
+html[dir=ltr] .toast{transform:translateX(-50%)}
+.stars button{background:none;border:none;font-size:24px;padding:2px;color:#555}.stars button.on{color:#ffc107}
+.muted{color:#9a9ab0;font-size:13px}.flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">CINE<span>MAX</span></div>
+  <nav id="nav"></nav>
+  <div style="flex:1"></div>
+  <button class="ghost" onclick="toggleLang()" id="langBtn">EN</button>
+  <span id="userBox"></span>
+</header>
+<main id="app"></main>
+<div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+let lang = localStorage.getItem('cinemax_lang') || 'ar';
+let token = localStorage.getItem('cinemax_token') || '';
+let S = { categories: [], homeRows: [], titles: [], me: null, hasUsers: false };
+let view = 'home';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const T = {
+  ar: { home:'الرئيسية', movies:'أفلام', series:'مسلسلات', search:'بحث', mylist:'قائمتي', history:'سجل المشاهدة', admin:'الإدارة', login:'تسجيل دخول', register:'حساب جديد', logout:'خروج', username:'اسم المستخدم', password:'الباسورد', firstAdmin:'أول حساب هيبقى Super Admin', sample:'تجريبي', draft:'مسودة', watch:'شاهد الآن', noLink:'رابط المشاهدة مش مضاف لسه — الأدمن بيضيف روابط مرخّصة بس', addList:'+ قائمتي', inList:'✓ في قائمتي', watched:'علّم كمشاهَد', rate:'تقييمك', seasons:'المواسم والحلقات', minutes:'دقيقة', all:'الكل', year:'السنة', sort:'الترتيب', newest:'الأحدث', topRated:'الأعلى تقييمًا', byYear:'السنة', searchPh:'ابحث بالاسم…', empty:'مفيش حاجة هنا لسه', heroT:'أفلامك ومسلسلاتك في مكان واحد', heroP:'منصة عربية للأفلام والمسلسلات: تصنيفات وبحث وقائمة مشاهدة وتقييمات. المحتوى التجريبي موسوم بوضوح ومن غير روابط مشاهدة — الروابط المرخّصة بيضيفها الأدمن.', save:'حفظ', del:'حذف', edit:'تعديل', close:'إغلاق', addTitle:'+ عنوان جديد', addCat:'+ تصنيف', users:'المستخدمون', activity:'سجل النشاط', homeRows:'صفوف الرئيسية', stats:'إحصائيات', titleAr:'العنوان بالعربي', titleEn:'العنوان بالإنجليزي', type:'النوع', movie:'فيلم', serie:'مسلسل', category:'التصنيف', duration:'المدة (دقيقة)', rating:'التقييم /10', poster:'رابط بوستر (اختياري)', watchUrl:'رابط مشاهدة مرخّص (اختياري)', desc:'الوصف', status:'الحالة', published:'منشور', addSeason:'+ موسم', addEp:'+ حلقة', epTitle:'عنوان الحلقة', role:'الصلاحية' },
+  en: { home:'Home', movies:'Movies', series:'Series', search:'Search', mylist:'My List', history:'History', admin:'Admin', login:'Log in', register:'Register', logout:'Log out', username:'Username', password:'Password', firstAdmin:'First account becomes Super Admin', sample:'Sample', draft:'Draft', watch:'Watch now', noLink:'No watch link yet — admin adds licensed links only', addList:'+ My List', inList:'✓ In My List', watched:'Mark watched', rate:'Your rating', seasons:'Seasons & Episodes', minutes:'min', all:'All', year:'Year', sort:'Sort', newest:'Newest', topRated:'Top rated', byYear:'Year', searchPh:'Search by title…', empty:'Nothing here yet', heroT:'Your movies & series in one place', heroP:'Arabic-first movies & TV platform: categories, search, watchlist and ratings. Sample content is clearly labelled with no watch links — licensed links are added by the admin.', save:'Save', del:'Delete', edit:'Edit', close:'Close', addTitle:'+ New title', addCat:'+ Category', users:'Users', activity:'Activity log', homeRows:'Home rows', stats:'Stats', titleAr:'Arabic title', titleEn:'English title', type:'Type', movie:'Movie', serie:'Series', category:'Category', duration:'Duration (min)', rating:'Rating /10', poster:'Poster URL (optional)', watchUrl:'Licensed watch URL (optional)', desc:'Description', status:'Status', published:'Published', addSeason:'+ Season', addEp:'+ Episode', epTitle:'Episode title', role:'Role' }
+};
+const t = k => T[lang][k] || k;
+const titleOf = x => lang === 'ar' ? (x.titleAr || x.titleEn) : (x.titleEn || x.titleAr);
+const catName = id => { const c = S.categories.find(c => c.id === id); return c ? (lang === 'ar' ? c.nameAr : (c.nameEn || c.nameAr)) : ''; };
+const isStaff = () => S.me && ['editor','admin','superadmin'].includes(S.me.role);
+const isAdmin = () => S.me && ['admin','superadmin'].includes(S.me.role);
+
+async function api(action, body) {
+  const r = await fetch('/api/app', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(Object.assign({ action, token }, body || {})) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'خطأ');
+  return j.data;
+}
+function toast(msg) { const el = $('toast'); el.textContent = msg; el.style.display = 'block'; setTimeout(() => el.style.display = 'none', 2600); }
+async function refresh() { S = await api('bootstrap'); render(); }
+function toggleLang() {
+  lang = lang === 'ar' ? 'en' : 'ar';
+  localStorage.setItem('cinemax_lang', lang);
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  render();
+}
+function card(x) {
+  const poster = x.posterUrl
+    ? 'background:url(' + esc(x.posterUrl) + ') center/cover'
+    : 'background:linear-gradient(160deg,hsl(' + (x.hue||220) + ',70%,32%),hsl(' + ((x.hue||220)+60) + ',80%,14%))';
+  return '<div class="card" onclick="openTitle(\'' + x.id + '\')"><div class="poster" style="' + poster + '">'
+    + (x.sample ? '<span class="badge sample">' + t('sample') + '</span>' : '')
+    + (x.status === 'draft' ? '<span class="badge draft">' + t('draft') + '</span>' : '')
+    + esc(titleOf(x)) + '</div><div class="meta"><b>' + esc(titleOf(x)) + '</b>'
+    + x.year + ' · ' + esc(catName(x.categoryId)) + ' · ⭐ ' + x.rating
+    + (x.type === 'series' ? ' · ' + (x.seasons||[]).length + ' ' + (lang==='ar'?'موسم':'seasons') : ' · ' + x.duration + ' ' + t('minutes'))
+    + '</div></div>';
+}
+function rowTitles(row) {
+  let list = S.titles.filter(x => x.status === 'published');
+  if (row.kind === 'top') list.sort((a,b) => b.rating - a.rating);
+  else if (row.kind === 'movie') list = list.filter(x => x.type === 'movie');
+  else if (row.kind === 'series') list = list.filter(x => x.type === 'series');
+  else if (row.kind === 'category') list = list.filter(x => x.categoryId === row.categoryId);
+  else list.sort((a,b) => b.createdAt - a.createdAt);
+  return list.slice(0, 12);
+}
+function render() {
+  $('langBtn').textContent = lang === 'ar' ? 'EN' : 'عربي';
+  const navItems = [['home',t('home')],['movie',t('movies')],['series',t('series')],['search',t('search')]];
+  if (S.me) navItems.push(['mylist',t('mylist')],['history',t('history')]);
+  if (isStaff()) navItems.push(['admin',t('admin')]);
+  $('nav').innerHTML = navItems.map(([v,l]) =>
+    '<button class="' + (view===v?'primary':'ghost') + '" onclick="go(\'' + v + '\')">' + l + '</button>').join('');
+  $('userBox').innerHTML = S.me
+    ? '<span class="muted">' + esc(S.me.username) + ' (' + S.me.role + ')</span> <button onclick="doLogout()">' + t('logout') + '</button>'
+    : '<button onclick="authForm(\'login\')">' + t('login') + '</button> <button class="primary" onclick="authForm(\'register\')">' + t('register') + '</button>';
+  const app = $('app');
+  if (view === 'home') {
+    app.innerHTML = '<div class="hero"><h1>' + t('heroT') + '</h1><p>' + t('heroP') + '</p></div>'
+      + S.homeRows.map(r => {
+          const list = rowTitles(r);
+          return list.length ? '<div class="row"><h2>' + esc(lang==='ar'?r.titleAr:(r.titleEn||r.titleAr)) + '</h2><div class="cards">' + list.map(card).join('') + '</div></div>' : '';
+        }).join('');
+  } else if (view === 'movie' || view === 'series') {
+    const list = S.titles.filter(x => x.type === view && x.status === 'published');
+    app.innerHTML = '<h1>' + (view==='movie'?t('movies'):t('series')) + '</h1><div class="cards">'
+      + (list.map(card).join('') || '<p class="muted">' + t('empty') + '</p>') + '</div>';
+  } else if (view === 'search') {
+    const years = [...new Set(S.titles.map(x => x.year))].sort((a,b) => b-a);
+    app.innerHTML = '<h1>' + t('search') + '</h1><div class="filters">'
+      + '<input id="q" placeholder="' + t('searchPh') + '" oninput="doSearch()">'
+      + '<select id="fType" onchange="doSearch()"><option value="">' + t('all') + '</option><option value="movie">' + t('movies') + '</option><option value="series">' + t('series') + '</option></select>'
+      + '<select id="fCat" onchange="doSearch()"><option value="">' + t('all') + '</option>'
+      + S.categories.map(c => '<option value="' + c.id + '">' + esc(lang==='ar'?c.nameAr:(c.nameEn||c.nameAr)) + '</option>').join('') + '</select>'
+      + '<select id="fYear" onchange="doSearch()"><option value="">' + t('year') + '</option>'
+      + years.map(y => '<option>' + y + '</option>').join('') + '</select>'
+      + '<select id="fSort" onchange="doSearch()"><option value="">' + t('newest') + '</option><option value="rating">' + t('topRated') + '</option><option value="year">' + t('byYear') + '</option></select></div>'
+      + '<div class="cards" id="results"></div>';
+    doSearch();
+  } else if (view === 'mylist' || view === 'history') {
+    const ids = view === 'mylist' ? (S.me.watchlist||[]) : (S.me.history||[]).map(h => h.titleId);
+    const list = ids.map(id => S.titles.find(x => x.id === id)).filter(Boolean);
+    app.innerHTML = '<h1>' + t(view) + '</h1><div class="cards">'
+      + (list.map(card).join('') || '<p class="muted">' + t('empty') + '</p>') + '</div>';
+  } else if (view === 'admin') renderAdmin();
+}
+function go(v) { view = v; render(); window.scrollTo(0,0); }
+async function doSearch() {
+  const d = await api('search', { q: $('q').value, type: $('fType').value, categoryId: $('fCat').value, year: $('fYear').value, sort: $('fSort').value });
+  $('results').innerHTML = d.results.map(card).join('') || '<p class="muted">' + t('empty') + '</p>';
+}
+function openModal(html) { $('sheet').innerHTML = html; $('modal').classList.add('open'); }
+function closeModal() { $('modal').classList.remove('open'); }
+$('modal').addEventListener('click', e => { if (e.target === $('modal')) closeModal(); });
+
+function openTitle(id) {
+  const x = S.titles.find(t2 => t2.id === id); if (!x) return;
+  const inList = S.me && (S.me.watchlist||[]).includes(id);
+  const myRate = S.me && S.me.ratings ? S.me.ratings[id] || 0 : 0;
+  let html = '<div class="flex" style="justify-content:space-between"><h2 style="margin:0">' + esc(titleOf(x))
+    + (x.sample ? ' <span class="badge sample" style="position:static">' + t('sample') + '</span>' : '') + '</h2>'
+    + '<button onclick="closeModal()">✕</button></div>'
+    + '<p class="muted">' + x.year + ' · ' + esc(catName(x.categoryId)) + ' · ⭐ ' + x.rating
+    + (x.type==='movie' ? ' · ' + x.duration + ' ' + t('minutes') : '') + '</p>'
+    + '<p>' + esc(lang==='ar' ? x.descAr : (x.descEn || x.descAr)) + '</p><div class="flex">';
+  if (x.watchUrl) html += '<a href="' + esc(x.watchUrl) + '" target="_blank" rel="noopener"><button class="primary">▶ ' + t('watch') + '</button></a>';
+  else html += '<span class="muted">' + t('noLink') + '</span>';
+  if (S.me) {
+    html += '<button onclick="toggleList(\'' + id + '\')">' + (inList ? t('inList') : t('addList')) + '</button>'
+      + '<button onclick="markWatched(\'' + id + '\')">' + t('watched') + '</button></div>'
+      + '<p>' + t('rate') + ': <span class="stars">'
+      + [1,2,3,4,5].map(n => '<button class="' + (n<=myRate?'on':'') + '" onclick="rateTitle(\'' + id + '\',' + n + ')">★</button>').join('')
+      + '</span></p>';
+  } else html += '</div>';
+  if (x.type === 'series') {
+    html += '<h3>' + t('seasons') + '</h3>' + (x.seasons||[]).map(s =>
+      '<h4>' + esc(s.titleAr) + '</h4>' + s.episodes.map(ep =>
+        '<div class="ep"><span>' + ep.number + '. ' + esc(lang==='ar'?ep.titleAr:(ep.titleEn||ep.titleAr))
+        + ' <span class="muted">' + ep.duration + ' ' + t('minutes') + (ep.sample ? ' · ' + t('sample') : '') + '</span></span>'
+        + (ep.watchUrl ? '<a href="' + esc(ep.watchUrl) + '" target="_blank" rel="noopener"><button class="primary">▶</button></a>' : '<span class="muted">—</span>')
+        + '</div>').join('')).join('');
+  }
+  if (isStaff()) html += '<div class="flex" style="margin-top:14px"><button onclick="titleForm(\'' + id + '\')">' + t('edit') + '</button>'
+    + (isAdmin() ? '<button onclick="deleteTitle(\'' + id + '\')">' + t('del') + '</button>' : '') + '</div>';
+  openModal(html);
+}
+async function toggleList(id) { Object.assign(S.me, await api('toggleWatchlist', { titleId: id })); openTitle(id); }
+async function markWatched(id) { Object.assign(S.me, await api('markWatched', { titleId: id })); toast('✓'); }
+async function rateTitle(id, n) { Object.assign(S.me, await api('rate', { titleId: id, stars: n })); openTitle(id); }
+
+function authForm(mode) {
+  openModal('<h2>' + t(mode) + '</h2>'
+    + (mode==='register' && !S.hasUsers ? '<p class="muted">👑 ' + t('firstAdmin') + '</p>' : '')
+    + '<label>' + t('username') + '</label><input id="au" autocomplete="username">'
+    + '<label>' + t('password') + '</label><input id="ap" type="password" autocomplete="current-password">'
+    + '<div class="flex" style="margin-top:14px"><button class="primary" onclick="doAuth(\'' + mode + '\')">' + t(mode) + '</button>'
+    + '<button onclick="closeModal()">' + t('close') + '</button></div>');
+}
+async function doAuth(mode) {
+  try {
+    const d = await api(mode, { username: $('au').value, password: $('ap').value });
+    token = d.token; localStorage.setItem('cinemax_token', token);
+    closeModal(); await refresh(); toast('👋 ' + d.me.username);
+  } catch (e) { toast(e.message); }
+}
+async function doLogout() { await api('logout'); token=''; localStorage.removeItem('cinemax_token'); view='home'; refresh(); }
+
+// ---- Admin ----
+async function renderAdmin() {
+  const st = await api('stats');
+  let html = '<h1>' + t('admin') + '</h1><div class="flex">'
+    + '<span class="muted">' + t('stats') + ': 👥 ' + st.users + ' · 🎬 ' + st.movies + ' · 📺 ' + st.series + ' · ▶ ' + st.episodes + ' · 📝 ' + st.drafts + '</span></div>'
+    + '<div class="flex" style="margin:14px 0"><button class="primary" onclick="titleForm()">' + t('addTitle') + '</button>'
+    + (isAdmin() ? '<button onclick="catForm()">' + t('addCat') + '</button><button onclick="rowsForm()">' + t('homeRows') + '</button>'
+      + '<button onclick="usersView()">' + t('users') + '</button><button onclick="activityView()">' + t('activity') + '</button>' : '')
+    + '</div><table><tr><th>' + t('titleAr') + '</th><th>' + t('type') + '</th><th>' + t('status') + '</th><th></th></tr>'
+    + S.titles.map(x => '<tr><td>' + esc(titleOf(x)) + (x.sample?' <span class="muted">(' + t('sample') + ')</span>':'') + '</td><td>'
+      + (x.type==='movie'?t('movie'):t('serie')) + '</td><td>' + x.status + '</td>'
+      + '<td><button onclick="titleForm(\'' + x.id + '\')">' + t('edit') + '</button> '
+      + (isAdmin() ? '<button onclick="deleteTitle(\'' + x.id + '\')">' + t('del') + '</button>' : '') + '</td></tr>').join('')
+    + '</table>';
+  $('app').innerHTML = html;
+}
+function titleForm(id) {
+  const x = id ? S.titles.find(t2 => t2.id === id) : { type:'movie', status:'published', year:new Date().getFullYear(), hue:220 };
+  openModal('<h2>' + (id ? t('edit') : t('addTitle')) + '</h2><div class="grid2">'
+    + '<div><label>' + t('titleAr') + '</label><input id="fTitleAr" value="' + esc(x.titleAr||'') + '"></div>'
+    + '<div><label>' + t('titleEn') + '</label><input id="fTitleEn" value="' + esc(x.titleEn||'') + '"></div>'
+    + '<div><label>' + t('type') + '</label><select id="fType"><option value="movie"' + (x.type==='movie'?' selected':'') + '>' + t('movie') + '</option><option value="series"' + (x.type==='series'?' selected':'') + '>' + t('serie') + '</option></select></div>'
+    + '<div><label>' + t('category') + '</label><select id="fCat">' + S.categories.map(c => '<option value="' + c.id + '"' + (x.categoryId===c.id?' selected':'') + '>' + esc(c.nameAr) + '</option>').join('') + '</select></div>'
+    + '<div><label>' + t('year') + '</label><input id="fYear" type="number" value="' + (x.year||'') + '"></div>'
+    + '<div><label>' + t('duration') + '</label><input id="fDur" type="number" value="' + (x.duration||'') + '"></div>'
+    + '<div><label>' + t('rating') + '</label><input id="fRating" type="number" step="0.1" value="' + (x.rating||'') + '"></div>'
+    + '<div><label>' + t('status') + '</label><select id="fStatus"><option value="published"' + (x.status==='published'?' selected':'') + '>' + t('published') + '</option><option value="draft"' + (x.status==='draft'?' selected':'') + '>' + t('draft') + '</option></select></div>'
+    + '<div><label>' + t('poster') + '</label><input id="fPoster" value="' + esc(x.posterUrl||'') + '"></div>'
+    + '<div><label>' + t('watchUrl') + '</label><input id="fWatch" value="' + esc(x.watchUrl||'') + '"></div></div>'
+    + '<label>' + t('desc') + '</label><textarea id="fDesc" rows="3">' + esc(x.descAr||'') + '</textarea>'
+    + (id && x.type==='series' ? seriesEditor(x) : '')
+    + '<div class="flex" style="margin-top:14px"><button class="primary" onclick="saveTitle(' + (id ? '\'' + id + '\'' : 'null') + ')">' + t('save') + '</button>'
+    + '<button onclick="closeModal()">' + t('close') + '</button></div>');
+}
+function seriesEditor(x) {
+  return '<h3>' + t('seasons') + '</h3>' + (x.seasons||[]).map(s =>
+    '<h4>' + esc(s.titleAr) + ' <button onclick="addEp(\'' + x.id + '\',\'' + s.id + '\')">' + t('addEp') + '</button></h4>'
+    + s.episodes.map(ep => '<div class="ep"><span>' + ep.number + '. ' + esc(ep.titleAr) + '</span>'
+      + '<span class="flex"><button onclick="editEp(\'' + x.id + '\',\'' + s.id + '\',\'' + ep.id + '\')">' + t('edit') + '</button>'
+      + (isAdmin() ? '<button onclick="delEp(\'' + x.id + '\',\'' + s.id + '\',\'' + ep.id + '\')">' + t('del') + '</button>' : '') + '</span></div>').join('')
+  ).join('') + '<button onclick="addSeason(\'' + x.id + '\')">' + t('addSeason') + '</button>';
+}
+async function saveTitle(id) {
+  try {
+    await api('saveTitle', { title: { id, titleAr: $('fTitleAr').value, titleEn: $('fTitleEn').value, type: $('fType').value,
+      categoryId: $('fCat').value, year: $('fYear').value, duration: $('fDur').value, rating: $('fRating').value,
+      status: $('fStatus').value, posterUrl: $('fPoster').value, watchUrl: $('fWatch').value, descAr: $('fDesc').value } });
+    closeModal(); await refresh(); if (view==='admin') renderAdmin(); toast('✓');
+  } catch (e) { toast(e.message); }
+}
+async function deleteTitle(id) {
+  if (!confirm(t('del') + '?')) return;
+  await api('deleteTitle', { titleId: id }); closeModal(); await refresh(); if (view==='admin') renderAdmin();
+}
+async function addSeason(titleId) {
+  const name = prompt(t('addSeason')); if (name === null) return;
+  await api('saveSeason', { titleId, titleAr: name }); await refresh(); titleForm(titleId);
+}
+async function addEp(titleId, seasonId) {
+  const name = prompt(t('epTitle')); if (!name) return;
+  await api('saveEpisode', { titleId, seasonId, episode: { titleAr: name } }); await refresh(); titleForm(titleId);
+}
+async function editEp(titleId, seasonId, epId) {
+  const x = S.titles.find(t2 => t2.id === titleId);
+  const ep = x.seasons.find(s => s.id === seasonId).episodes.find(e => e.id === epId);
+  const name = prompt(t('epTitle'), ep.titleAr); if (name === null) return;
+  const url = prompt(t('watchUrl'), ep.watchUrl || ''); if (url === null) return;
+  await api('saveEpisode', { titleId, seasonId, episode: { id: epId, titleAr: name, watchUrl: url, duration: ep.duration } });
+  await refresh(); titleForm(titleId);
+}
+async function delEp(titleId, seasonId, epId) {
+  await api('deleteEpisode', { titleId, seasonId, episodeId: epId }); await refresh(); titleForm(titleId);
+}
+function catForm() {
+  openModal('<h2>' + t('category') + '</h2>'
+    + S.categories.map(c => '<div class="ep"><span>' + esc(c.nameAr) + ' / ' + esc(c.nameEn) + '</span>'
+      + '<button onclick="delCat(\'' + c.id + '\')">' + t('del') + '</button></div>').join('')
+    + '<label>' + t('titleAr') + '</label><input id="cAr"><label>' + t('titleEn') + '</label><input id="cEn">'
+    + '<div class="flex" style="margin-top:12px"><button class="primary" onclick="addCat()">' + t('addCat') + '</button>'
+    + '<button onclick="closeModal()">' + t('close') + '</button></div>');
+}
+async function addCat() { await api('saveCategory', { category: { nameAr: $('cAr').value, nameEn: $('cEn').value } }); await refresh(); catForm(); }
+async function delCat(id) { await api('deleteCategory', { categoryId: id }); await refresh(); catForm(); }
+function rowsForm() {
+  openModal('<h2>' + t('homeRows') + '</h2><p class="muted">top / movie / series / recent / category</p>'
+    + S.homeRows.map((r,i) => '<div class="grid2" style="margin-bottom:8px"><input id="rowAr' + i + '" value="' + esc(r.titleAr) + '">'
+      + '<select id="rowKind' + i + '">' + ['top','movie','series','recent'].map(k => '<option' + (r.kind===k?' selected':'') + '>' + k + '</option>').join('') + '</select></div>').join('')
+    + '<div class="flex"><button class="primary" onclick="saveRows()">' + t('save') + '</button>'
+    + '<button onclick="closeModal()">' + t('close') + '</button></div>');
+}
+async function saveRows() {
+  const rows = S.homeRows.map((r,i) => ({ id: r.id, titleAr: $('rowAr'+i).value, titleEn: r.titleEn, kind: $('rowKind'+i).value }));
+  await api('saveHomeRows', { rows }); closeModal(); refresh();
+}
+async function usersView() {
+  const d = await api('listUsers');
+  openModal('<h2>' + t('users') + '</h2><table><tr><th>' + t('username') + '</th><th>' + t('role') + '</th></tr>'
+    + d.users.map(u => '<tr><td>' + esc(u.username) + '</td><td>'
+      + (S.me.role === 'superadmin'
+        ? '<select onchange="setRole(\'' + u.id + '\',this.value)">' + ['user','editor','admin','superadmin'].map(r => '<option' + (u.role===r?' selected':'') + '>' + r + '</option>').join('') + '</select>'
+        : u.role) + '</td></tr>').join('') + '</table>'
+    + '<button onclick="closeModal()" style="margin-top:12px">' + t('close') + '</button>');
+}
+async function setRole(id, role) { try { await api('setRole', { userId: id, role }); toast('✓'); } catch(e) { toast(e.message); } }
+async function activityView() {
+  const d = await api('activity');
+  openModal('<h2>' + t('activity') + '</h2><table>'
+    + d.activity.map(a => '<tr><td>' + new Date(a.at).toLocaleString() + '</td><td>' + esc(a.user) + '</td><td>' + esc(a.action) + '</td><td>' + esc(a.detail) + '</td></tr>').join('')
+    + '</table><button onclick="closeModal()" style="margin-top:12px">' + t('close') + '</button>');
+}
+document.documentElement.lang = lang;
+document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+refresh().catch(e => { $('app').innerHTML = '<p>⚠️ ' + esc(e.message) + '</p>'; });
+</script>
+</body>
+</html>
